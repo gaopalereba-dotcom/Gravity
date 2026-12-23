@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="512" y2="512" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#170a2e"/>
+      <stop offset="50%" stop-color="#0b1126"/>
+      <stop offset="100%" stop-color="#070512"/>
+    </linearGradient>
+    <linearGradient id="neonRing" x1="80" y1="80" x2="432" y2="432" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ff4ecd"/>
+      <stop offset="52%" stop-color="#c084fc"/>
+      <stop offset="100%" stop-color="#22d3ee"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <circle cx="256" cy="256" r="168" fill="#0d0a18" stroke="url(#neonRing)" stroke-width="14"/>
+  <circle cx="256" cy="256" r="132" stroke="#ffffff" stroke-opacity="0.16" stroke-width="3"/>
+  <circle cx="256" cy="256" r="98" stroke="#22d3ee" stroke-opacity="0.28" stroke-width="3"/>
+  <circle cx="256" cy="256" r="58" fill="url(#neonRing)"/>
+  <circle cx="256" cy="256" r="15" fill="#ffffff"/>
+</svg>
