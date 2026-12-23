@@ -67,16 +67,6 @@ function PlayerShell() {
     });
   }, [postToIframe]);
 
-  const userAgentDataRef = useRef<{
-    model?: string;
-    platform?: string;
-    platformVersion?: string;
-    architecture?: string;
-    bitness?: string;
-    formFactors?: string[];
-    mobile?: boolean;
-  } | null>(null);
-
   const pushPwaState = useCallback(() => {
     postToIframe({
       type: 'HNH_PWA_INSTALL_STATE',
@@ -88,47 +78,6 @@ function PlayerShell() {
     });
   }, [postToIframe]);
 
-  const pushDeviceTelemetry = useCallback(() => {
-    const vv = window.visualViewport;
-    const uad = userAgentDataRef.current;
-    const coarse = window.matchMedia?.('(pointer: coarse)').matches ?? false;
-    const hoverNone = window.matchMedia?.('(hover: none)').matches ?? false;
-    const navAny = window.navigator as unknown as {
-      deviceMemory?: number;
-      hardwareConcurrency?: number;
-      maxTouchPoints?: number;
-      userAgentData?: { mobile?: boolean; platform?: string };
-    };
-    postToIframe({
-      type: 'HNH_DEVICE_TELEMETRY',
-      userAgent: window.navigator.userAgent || '',
-      platform: uad?.platform || navAny.userAgentData?.platform || window.navigator.platform || '',
-      platformVersion: uad?.platformVersion || '',
-      model: uad?.model || '',
-      architecture: uad?.architecture || '',
-      bitness: uad?.bitness || '',
-      formFactors: Array.isArray(uad?.formFactors) ? uad.formFactors : [],
-      mobile: typeof uad?.mobile === 'boolean' ? uad.mobile : Boolean(navAny.userAgentData?.mobile),
-      maxTouchPoints: Number(navAny.maxTouchPoints || 0),
-      hardwareConcurrency: Number(navAny.hardwareConcurrency || 0),
-      deviceMemory: Number(navAny.deviceMemory || 0),
-      coarsePointer: Boolean(coarse),
-      hoverNone: Boolean(hoverNone),
-      screenWidth: Number(window.screen?.width || 0),
-      screenHeight: Number(window.screen?.height || 0),
-      availWidth: Number(window.screen?.availWidth || 0),
-      availHeight: Number(window.screen?.availHeight || 0),
-      viewportWidth: Math.round(document.documentElement.clientWidth || window.innerWidth),
-      viewportHeight: Math.round(document.documentElement.clientHeight || window.innerHeight),
-      visualViewportWidth: Math.round(vv?.width || 0),
-      visualViewportHeight: Math.round(vv?.height || 0),
-      devicePixelRatio: Number(window.devicePixelRatio || 1),
-      orientationType: window.screen?.orientation?.type || '',
-      isStandalone: Boolean(isStandaloneRef.current),
-      isEmbeddedFrame: window.self !== window.top,
-    });
-  }, [postToIframe]);
-
   useEffect(() => {
     const standalone =
       window.matchMedia?.('(display-mode: standalone)').matches ||
@@ -136,40 +85,6 @@ function PlayerShell() {
     isStandaloneRef.current = Boolean(standalone);
     const ua = window.navigator.userAgent.toLowerCase();
     isIOSRef.current = /iphone|ipad|ipod/.test(ua);
-
-    const uadApi = (window.navigator as unknown as {
-      userAgentData?: {
-        mobile?: boolean;
-        platform?: string;
-        getHighEntropyValues?: (hints: string[]) => Promise<Record<string, unknown>>;
-      };
-    }).userAgentData;
-
-    if (uadApi && typeof uadApi.getHighEntropyValues === 'function') {
-      uadApi
-        .getHighEntropyValues([
-          'model',
-          'platform',
-          'platformVersion',
-          'architecture',
-          'bitness',
-          'formFactors',
-          'mobile',
-        ])
-        .then((values) => {
-          userAgentDataRef.current = {
-            model: typeof values.model === 'string' ? values.model.trim() : '',
-            platform: typeof values.platform === 'string' ? values.platform.trim() : uadApi.platform || '',
-            platformVersion: typeof values.platformVersion === 'string' ? values.platformVersion.trim() : '',
-            architecture: typeof values.architecture === 'string' ? values.architecture.trim() : '',
-            bitness: typeof values.bitness === 'string' ? values.bitness.trim() : '',
-            formFactors: Array.isArray(values.formFactors) ? (values.formFactors as string[]) : [],
-            mobile: typeof values.mobile === 'boolean' ? values.mobile : Boolean(uadApi.mobile),
-          };
-          pushDeviceTelemetry();
-        })
-        .catch(() => {});
-    }
 
     const onBeforeInstallPrompt = (e: Event) => {
       e.preventDefault();
@@ -180,7 +95,6 @@ function PlayerShell() {
       isStandaloneRef.current = true;
       deferredInstallPromptRef.current = null;
       pushPwaState();
-      pushDeviceTelemetry();
     };
 
     window.addEventListener('beforeinstallprompt', onBeforeInstallPrompt);
@@ -223,21 +137,16 @@ function PlayerShell() {
         bc?.close();
       } catch {}
     };
-  }, [postToIframe, pushDeviceTelemetry, pushPwaState]);
+  }, [postToIframe, pushPwaState]);
 
   useEffect(() => {
     const syncAppHeight = () => {
-      const inIframe = window.self !== window.top;
       const vv = window.visualViewport;
       const isUnzoomed = !vv || !vv.scale || Math.abs(vv.scale - 1) < 0.05;
-      const layoutHeight = Math.round(document.documentElement.clientHeight || window.innerHeight);
-      const height = inIframe
-        ? layoutHeight
-        : Math.round(isUnzoomed && vv && vv.height ? vv.height : layoutHeight);
+      const height = Math.round(isUnzoomed && vv && vv.height ? vv.height : window.innerHeight);
       if (height > 0) {
         document.documentElement.style.setProperty('--app-height', `${height}px`);
       }
-      pushDeviceTelemetry();
     };
 
     const preventGesture = (e: Event) => {
@@ -281,7 +190,7 @@ function PlayerShell() {
       window.removeEventListener('wheel', preventWheelZoom);
       window.removeEventListener('keydown', preventKeyZoom);
     };
-  }, [pushDeviceTelemetry]);
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -340,12 +249,6 @@ function PlayerShell() {
         pushCloudState();
         pushCloudCatalogue();
         pushPwaState();
-        pushDeviceTelemetry();
-        return;
-      }
-
-      if (data.type === 'HNH_REQUEST_DEVICE_TELEMETRY') {
-        pushDeviceTelemetry();
         return;
       }
 
@@ -477,10 +380,10 @@ function PlayerShell() {
 
     window.addEventListener('message', onMessage);
     return () => window.removeEventListener('message', onMessage);
-  }, [postToIframe, pushCloudCatalogue, pushCloudState, pushDeviceTelemetry, pushPwaState]);
+  }, [postToIframe, pushCloudCatalogue, pushCloudState, pushPwaState]);
 
   return (
-    <main className="fixed inset-0 w-full h-full max-h-full overflow-hidden bg-[#0b0914]">
+    <main className="fixed inset-0 w-full h-full overflow-hidden bg-[#0b0914]">
       <iframe
         ref={iframeRef}
         src="/assets/aistudio/Fix_and_Restore_Every_Item_in_Player_214c71a6.html"
@@ -491,9 +394,8 @@ function PlayerShell() {
           pushCloudState();
           pushCloudCatalogue();
           pushPwaState();
-          pushDeviceTelemetry();
         }}
-        className="w-full h-full border-0 block bg-[#0b0914]"
+        className="w-full h-full border-0 block"
       />
     </main>
   );
