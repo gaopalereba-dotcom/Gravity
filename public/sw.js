@@ -39,7 +39,9 @@ self.addEventListener('fetch', (event) => {
 
   if (req.mode === 'navigate') {
     event.respondWith(
-      fetch(req).catch(() => caches.match('/') || caches.match(req))
+      fetch(req).catch(() =>
+        caches.match('/').then((cached) => cached || caches.match(req))
+      )
     );
     return;
   }
@@ -117,7 +119,7 @@ self.addEventListener('message', (event) => {
     const statusLabel = playing ? 'Playing in background' : 'Paused';
 
     const options = {
-      body: `${artist} • ${statusLabel}\nTap controls below or open Dancers`,
+      body: `${artist} • ${statusLabel}\nTap controls below or open Robotic DJ`,
       icon,
       badge: '/pwa-192x192.png',
       tag: NOTIF_TAG,
@@ -129,7 +131,7 @@ self.addEventListener('message', (event) => {
         { action: 'prev', title: '⏮ Prev' },
         { action: 'toggle', title: playing ? '⏸ Pause' : '▶ Play' },
         { action: 'next', title: '⏭ Next' },
-        { action: 'dancers', title: '💃 Dancers' },
+        { action: 'dancers', title: 'Robotic DJ' },
       ],
     };
 

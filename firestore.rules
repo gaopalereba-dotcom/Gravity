@@ -83,7 +83,7 @@ service cloud.firestore {
     match /catalogueTracks/{trackId} {
       allow get: if isValidId(trackId) && (resource.data.isPublic == true || isAdmin());
 
-      allow list: if true;
+      allow list: if resource.data.isPublic == true || isAdmin();
 
       allow create: if isSignedIn()
         && isValidId(trackId)

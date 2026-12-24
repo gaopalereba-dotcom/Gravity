@@ -1390,8 +1390,12 @@ app.post("/api/music/google-discover", async (req, res) => {
       citations,
     });
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Google Search discovery failed.";
-    res.status(502).json({ error: message });
+    const rawMsg = err instanceof Error ? err.message : "Google Search discovery failed.";
+    if (isQuotaExceededError(err)) {
+      res.status(503).json({ error: "Music discovery is temporarily unavailable due to API quota limits. Try again later." });
+      return;
+    }
+    res.status(502).json({ error: rawMsg });
   }
 });
 
@@ -1547,8 +1551,12 @@ app.post("/api/gemini/command", async (req, res) => {
       commands: Array.isArray(parsed.commands) ? parsed.commands : [],
     });
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Gemini request failed.";
-    res.status(502).json({ error: message });
+    const rawMsg = err instanceof Error ? err.message : "Gemini request failed.";
+    if (isQuotaExceededError(err)) {
+      res.status(503).json({ error: "Voice command service is temporarily unavailable due to API quota limits. Try again later." });
+      return;
+    }
+    res.status(502).json({ error: rawMsg });
   }
 });
 
@@ -1566,7 +1574,14 @@ interface DailyNewsPayload {
 }
 
 const DAILY_NEWS_CACHE_TTL_MS = 3 * 60 * 60 * 1000;
+const DAILY_NEWS_QUOTA_COOLDOWN_MS = 10 * 60 * 1000;
 let cachedDailyNews: { fetchedAt: number; payload: DailyNewsPayload } | null = null;
+let dailyNewsCooldownUntil = 0;
+
+function isQuotaExceededError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err || "");
+  return /\b429\b|RESOURCE_EXHAUSTED|quota|rate[- ]?limit/i.test(msg);
+}
 
 function sanitizeHttpLink(raw: unknown): string {
   if (typeof raw !== "string") return "";
@@ -1594,6 +1609,14 @@ app.get("/api/music/trending-news", async (req, res) => {
     return;
   }
 
+  if (!forceRefresh && Date.now() < dailyNewsCooldownUntil) {
+    res.status(503).json({
+      error: "Daily music news is temporarily paused. Tap ↻ later to retry.",
+      cooldown: true,
+    });
+    return;
+  }
+
   if (!process.env.GEMINI_API_KEY) {
     res.status(503).json({ error: "GEMINI_API_KEY is not configured." });
     return;
@@ -1609,13 +1632,24 @@ app.get("/api/music/trending-news", async (req, res) => {
       '{"headlines":[{"text":"...","source":"Publication or site name","url":"https://..."}]}',
     ].join("\n");
 
-    const interaction = await ai.interactions.create({
+    const newsReqPromise = ai.interactions.create({
       model: "gemini-helium",
       input: `Gather today's (${todayKey}) top 5 trending global music news headlines and brief daily news script lines from Google Search.`,
       system_instruction: systemInstruction,
       tools: [{ type: "google_search" }],
       generation_config: { thinking_level: "low" },
       store: false,
+    });
+    newsReqPromise.catch(() => {});
+
+    let timeoutId: ReturnType<typeof setTimeout> | undefined;
+    const interaction = await Promise.race([
+      newsReqPromise,
+      new Promise<never>((_, reject) => {
+        timeoutId = setTimeout(() => reject(new Error("Trending news request timed out.")), 10000);
+      }),
+    ]).finally(() => {
+      if (timeoutId) clearTimeout(timeoutId);
     });
 
     const sources: Array<{ url: string; title: string }> = [];
@@ -1715,6 +1749,14 @@ app.get("/api/music/trending-news", async (req, res) => {
     res.json({ ...payload, cached: false });
   } catch (err) {
     const message = err instanceof Error ? err.message : "Failed to fetch trending daily music news.";
+    if (isQuotaExceededError(err) || /timed out/i.test(message)) {
+      dailyNewsCooldownUntil = Date.now() + DAILY_NEWS_QUOTA_COOLDOWN_MS;
+      res.status(503).json({
+        error: "Daily music news is temporarily paused. Tap ↻ later to retry.",
+        cooldown: true,
+      });
+      return;
+    }
     res.status(502).json({ error: message });
   }
 });
